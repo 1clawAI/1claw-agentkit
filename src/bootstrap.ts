@@ -103,6 +103,11 @@ export async function bootstrapSecrets(
 
 async function resolveVaultId(client: OneclawClient): Promise<string> {
   const resp = await client.vault.list();
+  if (resp.error) {
+    throw new Error(
+      `Could not list vaults (${resp.meta?.status ?? "?"}): ${resp.error.detail ?? resp.error.message}`
+    );
+  }
   const v = resp.data?.vaults?.[0];
   if (!v) {
     throw new Error(

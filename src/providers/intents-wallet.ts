@@ -7,7 +7,19 @@
  * simulation, idempotency).
  */
 
-import { OneclawClient } from "@1claw/sdk";
+import { OneclawClient, type OneclawResponse } from "@1claw/sdk";
+
+/**
+ * The SDK returns `{ data, error, meta }` and does not throw. Throw the API's
+ * own message on error, instead of a TypeError from reading `null.tx_hash`.
+ */
+function must<T>(res: OneclawResponse<T>, what: string): T {
+  if (res.error || res.data == null) {
+    const status = res.meta?.status ?? "?";
+    throw new Error(`1Claw ${what} failed (${status}): ${res.error?.detail ?? res.error?.message ?? "empty response"}`);
+  }
+  return res.data;
+}
 
 export interface IntentsWalletConfig {
   apiUrl?: string;
@@ -78,8 +90,8 @@ export class OneclawIntentsWalletProvider {
   async getAddress(): Promise<string> {
     if (this._address) return this._address;
 
-    const keysResp = await this.client.signingKeys.list(this.agentId);
-    const signingKey = keysResp.data?.keys?.find(
+    const keys = must(await this.client.signingKeys.list(this.agentId), "list signing keys");
+    const signingKey = keys.keys?.find(
       (k) => k.chain === this.chain && k.is_active
     );
 
@@ -110,7 +122,7 @@ export class OneclawIntentsWalletProvider {
       },
     );
 
-    const data = resp.data!;
+    const data = must(resp, "submit transaction");
     return {
       txHash: data.tx_hash || "",
       status: data.status,
@@ -131,7 +143,7 @@ export class OneclawIntentsWalletProvider {
       nonce: tx.nonce,
     });
 
-    return resp.data!.signed_tx || "";
+    return must(resp, "sign transaction").signed_tx || "";
   }
 
   async signMessage(message: string): Promise<SignMessageResult> {
@@ -143,7 +155,7 @@ export class OneclawIntentsWalletProvider {
       message: hex,
     });
 
-    const data = resp.data!;
+    const data = must(resp, "sign message");
     return {
       signature: data.signature || "",
       messageHash: data.message_hash || "",
