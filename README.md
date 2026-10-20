@@ -293,9 +293,9 @@ Agent uses AgentKit to act onchain
 Schedule recurring workflows via the 1Claw SDK (`workflow_spec` + cron). Create from a human token (dashboard/CLI/SDK) — agents can be bound as the automation's `agent_id`:
 
 ```typescript
-import { OneclawClient } from "@1claw/sdk";
+import { createClient } from "@1claw/sdk";
 
-const client = new OneclawClient({ apiKey: "1ck_..." });
+const client = createClient({ apiKey: "1ck_..." });
 
 await client.automations.create({
   name: "daily-yield-harvest",
@@ -303,48 +303,66 @@ await client.automations.create({
   trigger_type: "cron",
   cron_expr: "0 9 * * *", // every day at 9am UTC
   workflow_spec: {
-    steps: [{ type: "http", binding: "morpho", method: "POST", path: "/harvest" }],
+    // execute_intent runs a call through the agent's Execution Intents binding
+    // (the agent needs execution_intents_enabled); a "http" step takes a url.
+    steps: [{ type: "execute_intent", binding: "morpho", params: { method: "POST", path: "/harvest" } }],
   },
 });
 ```
 
 ### Agent Memory
 
-Persist context across agent sessions — market observations, user preferences, or strategy state:
+Persist context across agent sessions (market observations, user preferences,
+strategy state) with the SDK's `memory` resource. The agent needs
+`memory_enabled` set by a human first:
 
 ```typescript
-import { storeMemory, searchMemory } from "@1claw/agentkit";
+import { createClient } from "@1claw/sdk";
 
-await storeMemory({ agentApiKey: "ocv_...", content: "ETH/USDC pool APY dropped below 3%" });
-const relevant = await searchMemory({ agentApiKey: "ocv_...", query: "pool APY" });
+const agent = createClient({ apiKey: "ocv_..." }); // agent key, auto-exchanged
+const agentId = "<agent-uuid>";
+
+await agent.memory.put(agentId, "market", "eth-usdc-apy", {
+  value: "ETH/USDC pool APY dropped below 3%",
+});
+const hits = await agent.memory.search(agentId, { namespace: "market", query: "pool APY" });
 ```
+
+AgentKit itself does not wrap memory; this package exports the bootstrap
+helpers and `OneclawIntentsWalletProvider` only.
 
 ### Runtimes
 
-Deploy your AgentKit agent to a managed runtime with built-in secret injection and auto-restart:
+Deploy your AgentKit agent to a managed 1Claw runtime with secret injection.
+Creating a runtime is a human action and may be billed on your plan:
 
 ```typescript
-import { deployRuntime } from "@1claw/agentkit";
+const human = createClient({ apiKey: "1ck_..." });
 
-await deployRuntime({
-  agentApiKey: "ocv_...",
+const { data: runtime } = await human.runtimes.create({
+  name: "agentkit-yield",
+  agent_id: "<agent-uuid>",
   image: "ghcr.io/my-org/my-agent:latest",
-  env: { CHAIN: "base" },
+  env_public: { CHAIN: "base" },
 });
+if (runtime) await human.runtimes.start(runtime.id);
 ```
 
 ### Agent Discovery
 
-Publish your agent to the 1Claw directory so other agents and humans can discover it:
+Publish your agent to the 1Claw directory so other agents and humans can discover it (human-only):
 
-```bash
-1claw agent update <agent-id> --discoverable true \
-  --listing-description "Autonomous Morpho yield optimizer on Base"
+```typescript
+await human.discovery.updateDiscovery("<agent-uuid>", {
+  discoverable: true,
+  public_description: "Autonomous Morpho yield optimizer on Base",
+  public_tags: ["defi", "base"],
+});
 ```
 
 ## Platform v0.56+ (HITL, HFA, Safe, guardrail governance)
 
-AgentKit runs on 1Claw API **v0.58+**. Configure on agents in the dashboard or via `@1claw/sdk` / CLI — not in this MCP package:
+Configure these on agents in the dashboard or via `@1claw/sdk` / CLI, not in this package:
 
 | Capability | AgentKit impact |
 |------------|-----------------|
