@@ -312,6 +312,6 @@ setup().catch((err) => {
   console.error("Common issues:");
   console.error("  • Invalid API key — make sure it starts with 1ck_");
   console.error("  • Expired key — generate a new one at https://1claw.co/settings/api-keys");
-  console.error("  • Plan limit — Free tier allows 2 agents; upgrade for more");
+  console.error("  • Plan limit: Free tier allows 1 agent; upgrade for more");
   process.exit(1);
 });
